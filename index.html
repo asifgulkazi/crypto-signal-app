@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crypto Real-Time Trading Signal</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #111827; /* Dark background */
+            color: #e5e7eb; /* Light text */
+        }
+        .signal-card {
+            background-color: #1f2937;
+            border: 1px solid #374151;
+            border-radius: 1rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        .tag {
+            display: inline-block;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-weight: 600;
+            font-size: 0.875rem;
+        }
+        .tag-long { background-color: #10b981; color: #ffffff; }
+        .tag-short { background-color: #f43f5e; color: #ffffff; }
+        .tag-neutral { background-color: #6b7280; color: #ffffff; }
+        .tag-uptrend { background-color: #3b82f6; color: #ffffff; }
+        .tag-downtrend { background-color: #ef4444; color: #ffffff; }
+        .tag-sideways { background-color: #a855f7; color: #ffffff; }
+        .disclaimer {
+            background-color: #374151;
+            border-left: 4px solid #f59e0b; /* Amber */
+        }
+        .timeframe-tab {
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            border: 1px solid transparent;
+        }
+        .timeframe-tab.active {
+            background-color: #3b82f6;
+            color: white;
+            border-color: #3b82f6;
+        }
+        .timeframe-tab:not(.active) {
+            background-color: #374151;
+            color: #d1d5db;
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-radius: 50%;
+            border-top: 4px solid #3498db;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* Price flash effect */
+        .price-box { transition: background-color 0.1s ease-in-out; }
+        .price-up { background-color: rgba(16, 185, 129, 0.3) !important; }
+        .price-down { background-color: rgba(244, 63, 94, 0.3) !important; }
+    </style>
+</head>
+<body class="p-4 sm:p-6 md:p-8">
+    <div class="max-w-4xl mx-auto">
+        
+        <header class="text-center mb-4">
+            <h1 class="text-3xl sm:text-4xl font-bold text-white flex items-center justify-center gap-3">
+                <i class="fas fa-chart-line text-blue-400"></i>
+                Crypto Real-Time Signal
+            </h1>
+            <p id="analysis-timeframe" class="text-gray-400 mt-2">Analysis from Binance</p>
+        </header>
+
+        <div id="timeframe-tabs" class="flex flex-wrap justify-center gap-2 mb-6">
+            <button class="timeframe-tab" data-interval="1m">1m</button>
+            <button class="timeframe-tab" data-interval="5m">5m</button>
+            <button class="timeframe-tab" data-interval="15m">15m</button>
+            <button class="timeframe-tab" data-interval="30m">30m</button>
+            <button class="timeframe-tab active" data-interval="1h">1h</button>
+            <button class="timeframe-tab" data-interval="4h">4h</button>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2 mb-6 max-w-lg mx-auto">
+            <input type="text" id="pair-input" class="w-full px-4 py-2 bg-gray-800 text-white border border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="e.g., XRPUSDT" value="BTCUSDT">
+            <button id="fetch-button" class="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg transition duration-200 flex items-center justify-center">
+                <i class="fas fa-search mr-2"></i> Get Signal
+            </button>
+            <button id="refresh-button" class="w-full sm:w-auto bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-lg transition duration-200 flex items-center justify-center">
+                <i class="fas fa-sync-alt"></i>
+            </button>
+        </div>
+
+        <div id="signal-container" class="signal-card p-6 sm:p-8"></div>
+
+        <div class="disclaimer p-4 mt-8 rounded-lg">
+            <h4 class="font-bold text-yellow-300 flex items-center gap-2"><i class="fas fa-exclamation-triangle"></i> Disclaimer</h4>
+            <p class="text-sm text-gray-300 mt-2">Yeh signal sirf taleemi maqasid ke liye hai aur isay maali mashwara na samjha jaye. Crypto market bohat ghair mustahkam (volatile) hai. Koi bhi trade karne se pehle apni research zaroor karein aur risk management ka khayal rakhein. Apne nafa aur nuqsan ke aap khud zimmedar hain.</p>
+        </div>
+    </div>
+
+    <script>
+        const pairInput = document.getElementById('pair-input');
+        const fetchButton = document.getElementById('fetch-button');
+        const refreshButton = document.getElementById('refresh-button');
+        const signalContainer = document.getElementById('signal-container');
+        const timeframeTabsContainer = document.getElementById('timeframe-tabs');
+        const analysisTimeframeHeader = document.getElementById('analysis-timeframe');
+
+        let currentInterval = '1h';
+        let priceSocket = null; // To hold the WebSocket connection
+
+        // --- Full Signal Analysis ---
+        async function getSignal(pair, interval) {
+            showLoader();
+            pair = pair.toUpperCase();
+            analysisTimeframeHeader.textContent = `${interval} Timeframe Analysis from Binance`;
+
+            try {
+                const klinesUrl = `https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${interval}&limit=100`;
+                const klinesResponse = await fetch(klinesUrl);
+                if (!klinesResponse.ok) throw new Error(`Invalid Pair or API Error.`);
+                const klines = await klinesResponse.json();
+                
+                const lastCandle = klines[klines.length - 1];
+                const currentPrice = parseFloat(lastCandle[4]);
+                const closePrices = klines.map(k => parseFloat(k[4]));
+                const highPrices = klines.map(k => parseFloat(k[2]));
+                const lowPrices = klines.map(k => parseFloat(k[3]));
+                
+                const rsi = calculateRSI(closePrices);
+                const support = Math.min(...lowPrices.slice(-50));
+                const resistance = Math.max(...highPrices.slice(-50));
+
+                const sma20 = calculateSMA(closePrices, 20);
+                const sma50 = calculateSMA(closePrices, 50);
+                let trendDirection = "Sideways";
+                if (sma20 > sma50) trendDirection = "Uptrend";
+                if (sma20 < sma50) trendDirection = "Downtrend";
+
+                let tradeType = "Neutral (Hold)";
+                let technicalAnalysis = "";
+                if (trendDirection === "Uptrend" && rsi < 70 && currentPrice > sma20) {
+                    tradeType = "Long (Buy)";
+                    technicalAnalysis = `${pair} ${interval} ke chart par Uptrend mein hai. Qeemat ahem moving averages se ooper hai aur RSI ${rsi.toFixed(2)} par hai, jo ooper jane ki gunjaish dikhata hai.`;
+                } else if (trendDirection === "Downtrend" && rsi > 30 && currentPrice < sma20) {
+                    tradeType = "Short (Sell)";
+                    technicalAnalysis = `${pair} ${interval} ke chart par Downtrend mein hai. Qeemat ahem moving averages se neechay hai aur RSI ${rsi.toFixed(2)} par hai, jo mazeed neechay jane ka ishara de raha hai.`;
+                } else {
+                     technicalAnalysis = `${pair} abhi sideways market mein hai. RSI ${rsi.toFixed(2)} par neutral hai. Behtar hai ke wazeh (clear) trend ka intezar kiya jaye.`;
+                }
+
+                const takeProfit = tradeType === "Long (Buy)" ? currentPrice * 1.015 : currentPrice * 0.985;
+                const stopLoss = tradeType === "Long (Buy)" ? currentPrice * 0.99 : currentPrice * 1.01;
+
+                const signalData = {
+                    pair, tradeType, trendDirection, currentPrice,
+                    entryZone: `${(currentPrice * 0.998).toFixed(5)} - ${(currentPrice * 1.002).toFixed(5)}`,
+                    takeProfit, stopLoss, support, resistance, rsi,
+                    technicalAnalysis,
+                    fundamentalAnalysis: "Fundamental analysis ke liye market news aur events par nazar rakhein. Yeh tool sirf technical data par mabni (based) hai.",
+                    timestamp: new Date()
+                };
+
+                updateUI(signalData);
+                startPriceStream(pair); // Start the live price stream after UI is built
+
+            } catch (error) {
+                showError(error.message);
+            }
+        }
+
+        // --- Live Price Stream (WebSocket) ---
+        function startPriceStream(pair) {
+            // Close any existing connection before starting a new one
+            if (priceSocket) {
+                priceSocket.close();
+            }
+
+            priceSocket = new WebSocket(`wss://stream.binance.com:9443/ws/${pair.toLowerCase()}@miniTicker`);
+
+            priceSocket.onmessage = function(event) {
+                const data = JSON.parse(event.data);
+                const newPrice = parseFloat(data.c);
+                
+                const priceElement = document.getElementById('current-price-value');
+                const priceBox = document.getElementById('current-price-box');
+                if (!priceElement || !priceBox) return;
+
+                const oldPrice = parseFloat(priceElement.dataset.price || 0);
+                const pricePrecision = newPrice > 10 ? 2 : 5;
+
+                priceElement.textContent = `$${newPrice.toFixed(pricePrecision)}`;
+                priceElement.dataset.price = newPrice;
+
+                // Visual flash effect
+                if (newPrice > oldPrice) {
+                    priceBox.classList.add('price-up');
+                } else if (newPrice < oldPrice) {
+                    priceBox.classList.add('price-down');
+                }
+
+                setTimeout(() => {
+                    priceBox.classList.remove('price-up', 'price-down');
+                }, 200);
+            };
+            
+            priceSocket.onerror = function(error) {
+                console.error("WebSocket Error:", error);
+            };
+        }
+
+        // --- Utility & UI Functions ---
+        function calculateRSI(prices, period = 14) {
+             if (prices.length < period + 1) return 50;
+            let gains = 0, losses = 0;
+            for (let i = 1; i <= period; i++) {
+                const diff = prices[i] - prices[i-1];
+                if (diff >= 0) { gains += diff; } else { losses -= diff; }
+            }
+            let avgGain = gains / period; let avgLoss = losses / period;
+            for (let i = period + 1; i < prices.length; i++) {
+                const diff = prices[i] - prices[i-1];
+                if (diff >= 0) {
+                    avgGain = (avgGain * (period - 1) + diff) / period;
+                    avgLoss = (avgLoss * (period - 1)) / period;
+                } else {
+                    avgGain = (avgGain * (period - 1)) / period;
+                    avgLoss = (avgLoss * (period - 1) - diff) / period;
+                }
+            }
+            if (avgLoss === 0) return 100;
+            const rs = avgGain / avgLoss;
+            return 100 - (100 / (1 + rs));
+        }
+
+        function calculateSMA(prices, period) {
+            if (prices.length < period) return 0;
+            return prices.slice(-period).reduce((a, b) => a + b, 0) / period;
+        }
+
+        function showLoader() {
+            if (priceSocket) priceSocket.close(); // Stop stream during load
+            signalContainer.innerHTML = `<div class="flex justify-center items-center p-10"><div class="loader"></div></div>`;
+        }
+
+        function showError(message) {
+            signalContainer.innerHTML = `<div class="text-center p-10 text-red-400"><i class="fas fa-exclamation-circle fa-2x mb-3"></i><h3 class="font-bold text-lg">Error</h3><p>${message}</p><p class="text-sm text-gray-400 mt-2">Please enter a valid pair from Binance.</p></div>`;
+        }
+
+        function updateUI(data) {
+            const pricePrecision = data.currentPrice > 10 ? 2 : 5;
+            let tradeTypeClass = data.tradeType.includes('Long') ? 'tag-long' : data.tradeType.includes('Short') ? 'tag-short' : 'tag-neutral';
+            let trendClass = data.trendDirection === 'Uptrend' ? 'tag-uptrend' : data.trendDirection === 'Downtrend' ? 'tag-downtrend' : 'tag-sideways';
+
+            signalContainer.innerHTML = `
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6">
+                    <div>
+                        <h2 class="text-2xl font-bold text-white">${data.pair} Signal: <span class="${tradeTypeClass.replace('tag-', 'text-')}">${data.tradeType}</span></h2>
+                        <p class="text-gray-400 text-sm mt-1">Last Analysis: ${data.timestamp.toLocaleString('en-US', { timeStyle: 'short' })}</p>
+                    </div>
+                    <div class="flex space-x-2 mt-3 sm:mt-0">
+                        <span class="tag ${tradeTypeClass}">${data.tradeType}</span>
+                        <span class="tag ${trendClass}">${data.trendDirection}</span>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-center mb-6">
+                    <div id="current-price-box" class="bg-gray-800 p-4 rounded-lg price-box"><p class="text-sm text-gray-400">Current Price</p><p id="current-price-value" data-price="${data.currentPrice}" class="text-xl font-semibold text-white">$${data.currentPrice.toFixed(pricePrecision)}</p></div>
+                    <div class="bg-gray-800 p-4 rounded-lg"><p class="text-sm text-gray-400">Entry Zone</p><p class="text-xl font-semibold text-white">$${data.entryZone}</p></div>
+                    <div class="bg-green-900/50 p-4 rounded-lg"><p class="text-sm text-green-300">Take Profit (TP)</p><p class="text-xl font-semibold text-green-300">$${data.takeProfit.toFixed(pricePrecision)}</p></div>
+                    <div class="bg-red-900/50 p-4 rounded-lg"><p class="text-sm text-red-300">Stop Loss (SL)</p><p class="text-xl font-semibold text-red-300">$${data.stopLoss.toFixed(pricePrecision)}</p></div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-center mb-8">
+                    <div class="bg-gray-800 p-4 rounded-lg"><p class="text-sm text-gray-400">Support</p><p class="text-lg font-medium text-white">$${data.support.toFixed(pricePrecision)}</p></div>
+                    <div class="bg-gray-800 p-4 rounded-lg"><p class="text-sm text-gray-400">Resistance</p><p class="text-lg font-medium text-white">$${data.resistance.toFixed(pricePrecision)}</p></div>
+                    <div class="bg-gray-800 p-4 rounded-lg"><p class="text-sm text-gray-400">RSI (14)</p><p class="text-lg font-medium text-white">${data.rsi.toFixed(2)}</p></div>
+                </div>
+                <div>
+                    <h3 class="text-xl font-semibold text-white mb-4 border-b border-gray-600 pb-2 flex items-center gap-2"><i class="fas fa-chart-pie"></i> Analysis (Roman Urdu)</h3>
+                    <div class="space-y-4 text-gray-300">
+                        <div><h4 class="font-semibold text-white">Technical Analysis:</h4><p class="text-sm">${data.technicalAnalysis}</p></div>
+                        <div><h4 class="font-semibold text-white">Fundamental Analysis:</h4><p class="text-sm">${data.fundamentalAnalysis}</p></div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- EVENT LISTENERS ---
+        function handleFetch() {
+            const pair = pairInput.value;
+            if(pair) getSignal(pair, currentInterval);
+        }
+
+        fetchButton.addEventListener('click', handleFetch);
+        refreshButton.addEventListener('click', handleFetch);
+        pairInput.addEventListener('keyup', (event) => { if (event.key === 'Enter') handleFetch(); });
+
+        timeframeTabsContainer.addEventListener('click', (event) => {
+            if (event.target.classList.contains('timeframe-tab')) {
+                timeframeTabsContainer.querySelectorAll('.timeframe-tab').forEach(tab => tab.classList.remove('active'));
+                event.target.classList.add('active');
+                currentInterval = event.target.dataset.interval;
+                handleFetch();
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            getSignal('BTCUSDT', currentInterval);
+        });
+    </script>
+</body>
+</html>
